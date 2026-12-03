@@ -12,7 +12,7 @@ from iati_account_web.metrics import (
     PROM_USER_PROVISIONING_COUNTER,
     PROM_USER_PROVISIONING_GAUGE,
 )
-from libsuitecrm import SuiteCRM
+from libsuitecrm import Filter, SuiteCRM
 from mozilla_django_oidc.views import OIDCAuthenticationCallbackView
 
 app_logger = logging.getLogger("iati_account")
@@ -157,7 +157,7 @@ def __provision_add_roles(request: HttpRequest) -> bool:
 
 
 def __provision_create_person_in_crm(request: HttpRequest) -> bool:
-    """Craete person in the CRM as part of provisioning a user account
+    """Create or link person in the CRM as part of provisioning a user account
 
     Parameters
     ----------
@@ -168,7 +168,7 @@ def __provision_create_person_in_crm(request: HttpRequest) -> bool:
     bool
         True if this succeeded, false if failed.
     """
-    audit_logger.debug(f"Provisioning: trying to create person in the CRM for user {request.user.log_label}")
+    audit_logger.debug(f"Provisioning: trying to create or link person in the CRM for user {request.user.log_label}")
     try:
         app_logger.debug("Provisioning: connecting to SuiteCRM")
         crm = SuiteCRM(
@@ -176,51 +176,60 @@ def __provision_create_person_in_crm(request: HttpRequest) -> bool:
         )
         crm.fetch_access_token()
 
-        app_logger.debug("Provisioning: creating Person record")
-        record = crm.create_record(
-            "Contacts",
-            {
-                "last_name": request.user.unformatted_name,
-                "email1": request.user.email,
-                "iati_country": request.user.country,
-                "iati_inperson_name": request.user.inperson_name,
-                "iati_online_name": request.user.online_name,
-                "iati_mailing_list_subscriber": request.user.mailinglist_subscriber,
-                "iati_timezone": request.user.timezone,
-                "iati_preferred_languages": request.user.languages,
-                "iati_identityservice_id": request.user.oidc_sub,
-            },
-        )
+        record_id = __provision_find_person_to_link(crm, request)
+
+        if record_id:
+            app_logger.debug("Provisioning: linking existing Person record")
+            crm.update_record("Contacts", record_id, {"iati_identityservice_id": request.user.oidc_sub})
+            audit_logger.info(f"Provisioning: Linked existing CRM record {record_id} to user {request.user.log_label}")
+        else:
+            app_logger.debug("Provisioning: creating Person record")
+            record = crm.create_record(
+                "Contacts",
+                {
+                    "last_name": request.user.unformatted_name,
+                    "email1": request.user.email,
+                    "iati_country": request.user.country,
+                    "iati_inperson_name": request.user.inperson_name,
+                    "iati_online_name": request.user.online_name,
+                    "iati_mailing_list_subscriber": request.user.mailinglist_subscriber,
+                    "iati_timezone": request.user.timezone,
+                    "iati_preferred_languages": request.user.languages,
+                    "iati_identityservice_id": request.user.oidc_sub,
+                },
+            )
+            if "id" not in record:
+                raise ValueError("CRM Record ID not in response from libsuitecrm")
+            record_id = record["id"]
+
         crm.logout()
 
-        if "id" not in record:
-            raise ValueError("CRM Record ID not in response from libsuitecrm")
+        audit_logger.debug(f"Provisioning: Created or linked CRM record {record_id} for user {request.user.log_label}")
+        app_logger.debug("Provisioning: created or linked record, updating user in IdP")
 
-        audit_logger.debug(f"Provisioning: Created CRM record {record["id"]} for user {request.user.log_label}")
-        app_logger.debug("Provisioning: created record, updating user in IdP")
-
-        request.user.registry_id = record["id"]
+        request.user.registry_id = record_id
 
     except (
         libsuitecrm.RequestFailed,
         libsuitecrm.CannotUnderstandResponse,
         libsuitecrm.AuthorisationFailed,
         libsuitecrm.CreateRecordFailed,
+        libsuitecrm.UpdateRecordFailed,
     ) as exc:
         audit_logger.error(
             f"Provisioning: Failed to create record in CRM for user {request.user.log_label} "
             f"in IdP with exception {exc}"
         )
-        app_logger.error(f"Provisioning: Failed to create record in CRM with exception {exc}.")
+        app_logger.error(f"Provisioning: Failed to create or link record in CRM with exception {exc}.")
         return False
 
     except Exception as exc:
         audit_logger.error(
-            f"Provisioning: Failed creating CRM Person and adding to user account {request.user.log_label} "
+            f"Provisioning: Failed creating or linking CRM Person and adding to user account {request.user.log_label} "
             f"in IdP with an unexpected error {exc}"
         )
         app_logger.error(
-            f"Provisioning: Failed to create CRM Person and add to user account in IdP with exception {exc}."
+            f"Provisioning: Failed to create or link CRM Person and add to user account in IdP with exception {exc}."
         )
         return False
 
@@ -262,3 +271,33 @@ def __provision_try_to_lock_user_after_error(request: HttpRequest) -> None:
     except Exception as exc:
         audit_logger.error(f"Provisioning: Failed to lock account {request.user.log_label} with exception {exc}")
         app_logger.error(f"Provisioning: Failed to lock account with exception {exc}.")
+
+
+def __provision_find_person_to_link(crm: SuiteCRM, request: HttpRequest) -> str | None:
+    """Return the ID of an existing CRM Person to link to the user, or None to create a new one."""
+
+    response = crm.get_records(
+        "Contacts",
+        fields=["id", "email1", "iati_identityservice_id"],
+        filters=Filter().equal("email1", request.user.email),
+    )
+    email = request.user.email.strip().lower()
+    data = response.get("data", [])
+    matches = [person for person in data if (person["attributes"].get("email1") or "").strip().lower() == email]
+
+    if not matches:
+        return None
+
+    if len(matches) == 1 and not matches[0]["attributes"].get("iati_identityservice_id"):
+        return matches[0]["id"]
+
+    matched_ids = ", ".join(person["id"] for person in matches)
+    audit_logger.warning(
+        f"Provisioning: Could not safely link user {request.user.log_label} to existing CRM records "
+        f"{matched_ids}, so a new record will be created"
+    )
+    app_logger.warning(
+        f"Provisioning: Could not safely link to {len(matches)} existing CRM records, so a new record will be created"
+    )
+
+    return None
