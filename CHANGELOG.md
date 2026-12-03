@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+### Fixed
+
+- New accounts are now linked to an existing CRM person with the same email
+  address instead of creating a duplicate person record.
+
 ## 0.4.28 - 2026-11-24
 
 ### Changed
