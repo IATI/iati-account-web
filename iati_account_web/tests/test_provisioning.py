@@ -2,7 +2,7 @@ from unittest import mock
 
 import libsuitecrm
 from django.test import SimpleTestCase
-from iati_account_web.views import __provision_create_person_in_crm as create_or_link_person
+from iati_account_web.views import __provision_create_or_link_person_in_crm as create_or_link_person
 from iati_account_web.views import __provision_find_person_to_link as find_person_to_link
 
 
@@ -47,6 +47,18 @@ class FindPersonToLinkTestCase(SimpleTestCase):
             person("ID2", "person@example.org"),
         )
         self.assertIsNone(find_person_to_link(crm, fake_request()))
+
+    def test_own_record(self):
+        crm = fake_crm(person("ID1", "person@example.org", "SUB"))
+        self.assertEqual(find_person_to_link(crm, fake_request()), "ID1")
+
+    def test_own_record_among_several_matches(self):
+        crm = fake_crm(
+            person("ID1", "person@example.org"),
+            person("ID2", "person@example.org"),
+            person("ID3", "person@example.org", "SUB"),
+        )
+        self.assertEqual(find_person_to_link(crm, fake_request()), "ID3")
 
 
 class CreateOrLinkPersonTestCase(SimpleTestCase):

@@ -102,7 +102,7 @@ def provision_account(request: HttpRequest) -> HttpResponse:  # noqa: C901
     # If the logged-in user doesn't have a completed registry_id field then
     # we need to create a matching Person record in the CRM.
     if not request.user.registry_id:
-        if not __provision_create_person_in_crm(request):
+        if not __provision_create_or_link_person_in_crm(request):
             PROM_USER_PROVISIONING_COUNTER.labels(state="failed").inc()
             __provision_try_to_lock_user_after_error(request)
             template = loader.get_template("provisioning_error.html")
@@ -156,7 +156,7 @@ def __provision_add_roles(request: HttpRequest) -> bool:
     return True
 
 
-def __provision_create_person_in_crm(request: HttpRequest) -> bool:
+def __provision_create_or_link_person_in_crm(request: HttpRequest) -> bool:
     """Create or link person in the CRM as part of provisioning a user account
 
     Parameters
@@ -220,7 +220,7 @@ def __provision_create_person_in_crm(request: HttpRequest) -> bool:
             f"Provisioning: Failed to create record in CRM for user {request.user.log_label} "
             f"in IdP with exception {exc}"
         )
-        app_logger.error(f"Provisioning: Failed to create or link record in CRM with exception {exc}.")
+        app_logger.error("Provisioning: Failed to create or link record in CRM.")
         return False
 
     except Exception as exc:
@@ -228,9 +228,7 @@ def __provision_create_person_in_crm(request: HttpRequest) -> bool:
             f"Provisioning: Failed creating or linking CRM Person and adding to user account {request.user.log_label} "
             f"in IdP with an unexpected error {exc}"
         )
-        app_logger.error(
-            f"Provisioning: Failed to create or link CRM Person and add to user account in IdP with exception {exc}."
-        )
+        app_logger.error("Provisioning: Failed to create or link CRM Person and add to user account in IdP.")
         return False
 
     return True
@@ -283,10 +281,14 @@ def __provision_find_person_to_link(crm: SuiteCRM, request: HttpRequest) -> str 
     )
     email = request.user.email.strip().lower()
     data = response.get("data", [])
-    matches = [person for person in data if (person["attributes"].get("email1") or "").strip().lower() == email]
+    matches = [person for person in data if (person["attributes"].get("email1", "").strip().lower() == email)]
 
     if not matches:
         return None
+
+    for match in matches:
+        if match["attributes"].get("iati_identityservice_id") == request.user.oidc_sub:
+            return match["id"]
 
     if len(matches) == 1 and not matches[0]["attributes"].get("iati_identityservice_id"):
         return matches[0]["id"]
