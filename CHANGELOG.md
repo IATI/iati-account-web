@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## 0.4.29 - 2026-12-16
+
 ### Fixed
 
 - New accounts are now linked to an existing CRM person with the same email
