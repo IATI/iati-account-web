@@ -77,8 +77,8 @@
           <li class="iati-mobile-nav__item">
             <a href="https://iatistandard.org/guidance/get-support/" class="iati-mobile-nav__link">Contact</a>
           </li>
+          {% if user.is_authenticated %}
           <li class="iati-mobile-nav__item">
-            {% if user.is_authenticated %}
             <p>
               Signed in user:<br/> {{ user.email }}
             </p>
@@ -86,10 +86,8 @@
                 {% csrf_token %}
                 <a class="iati-mobile-nav__link" onclick="this.parentNode.submit();">Logout</a>
               </form>
-            {% else %}
-              <a href="{% url 'oidc_authentication_init' %}" class="iati-mobile-nav__link">Login</a>
-            {% endif %}
           </li>
+          {% endif %}
           <li class="iati-mobile-nav__item">
             <a href="https://docs.account.iatistandard.org/en/latest/" class="iati-mobile-nav__link">Help Docs</a>
           </li>
@@ -116,8 +114,8 @@
               <li>
                 <a href="https://iatistandard.org/guidance/get-support/">Contact</a>
               </li>
-              <li>
-                {% if user.is_authenticated %}
+              {% if user.is_authenticated %}
+                <li>
                   <form action="{% url 'oidc_logout' %}" method="post">
                     {% csrf_token %}
                     <div class="iati-account-user">
@@ -137,13 +135,8 @@
                       </div>
                     </div>
                   </form>
-                {% else %}
-                  <form>
-                    {% csrf_token %}
-                    <button formaction="{% url 'oidc_authentication_init' %}" class="iati-button iati-button--submit iati-button--compact" type="submit">Login</button>
-                  </form>
-                {% endif %}
-              </li>
+                </li>
+              {% endif %}
             </ul>
           </nav>
         </div>
