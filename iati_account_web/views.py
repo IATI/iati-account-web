@@ -3,7 +3,7 @@ import logging
 import libsuitecrm
 from django.conf import settings
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
-from django.shortcuts import redirect
+from django.shortcuts import redirect, render
 from django.template import loader
 from iati_account_web.helpers import preflight_checks
 from iati_account_web.metrics import (
@@ -36,6 +36,11 @@ class PostLoginOIDCAuthenticationCallbackView(OIDCAuthenticationCallbackView):  
 
         next_url = self.request.session.get("oidc_login_next", None)
         return next_url or redirect("welcome:home").url
+
+
+def unavailable(request: HttpRequest) -> HttpResponse:
+    """Temporary: show the unavailable message in place of the sign-in pages."""
+    return render(request, "welcome/index.html", status=503)
 
 
 def logout(request: HttpRequest) -> HttpResponseRedirect:
