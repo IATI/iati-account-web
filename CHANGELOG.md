@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## 0.4.30 - 2026-12-31
+
+### Changed
+
+- Replaced the sign in box and Login buttons with a message saying IATI Account
+  is temporarily unavailable. Direct sign in links show the same message. 
+  This will be reverted in a later release.
+
 ## 0.4.29 - 2026-12-16
 
 ### Fixed

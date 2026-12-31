@@ -17,15 +17,10 @@ IATI Account
 
   <div style="display:flex;flex-direction: column; align-items: center;flex: 1;">
     <div style="margin: 10px; background-color: var(--color-teal-90); padding:10px;">
-      <div style="display:flex;flex-direction: column; align-items: center;">
-        <h1 style="color: white;">Sign in to your IATI Account</h1>
-        <form style="display:flex;flex-direction: column; align-items: center;">
-          <button class="iati-button iati-button--submit" type="submit"
-            formaction="{% url 'oidc_authentication_init' %}">Sign in with
-            IATI</button>
-          <p style="color: white;">New to IATI? Click below to register as a new user:</p>
-          <button class="iati-button iati-button--light" type="submit" formaction="{% url 'oidc_authentication_init' %}">Create account</button>
-        </form>
+      <div>
+        <h1 style="color: white;">{% blocktranslate %}IATI Account is temporarily unavailable{% endblocktranslate %}</h1>
+        <p style="color: white;">{% blocktranslate %}You can't sign in or create an account at the moment. We are sorry for the inconvenience.{% endblocktranslate %}</p>
+        <p style="color: white;">{% blocktranslate %}If you need help, please <a href="https://iatistandard.org/en/guidance/get-support/" style="color: white;">contact IATI Support</a>.{% endblocktranslate %}</p>
       </div>
     </div>
   </div>

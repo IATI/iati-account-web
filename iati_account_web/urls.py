@@ -19,9 +19,12 @@ from django.conf import settings
 from django.conf.urls.i18n import i18n_patterns
 from django.urls import include, path
 
-from .views import logout, provision_account
+from .views import logout, provision_account, unavailable
 
 urlpatterns = [
+    # Temporary: blocks sign-in while IATI Account is unavailable. Revert the whole commit to restore it.
+    path("identity/oidc/authenticate/", unavailable),
+    path("identity/oidc/callback/", unavailable),
     path("identity/oidc/", include("mozilla_django_oidc.urls")),
     path("identity/logout", logout, name="logout"),
     path("identity/provisioning", provision_account, name="provisioning"),
